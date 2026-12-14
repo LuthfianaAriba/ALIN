@@ -31,9 +31,24 @@ impl Matrix {
         assert!(row < self.rows && col < self.cols);
         self.data[row * self.cols + col] = value;
     }
-    pub fn multiply(&self, _rhs: &Matrix) -> Option<Matrix> {
-        todo!("Periksa dimensi dan hitung hasil perkalian matriks.")
+    pub fn multiply(&self, rhs: &Matrix) -> Option<Matrix> {
+        if self.cols != rhs.rows {
+            return None;
+        }
+        let mut out = Matrix::new(self.rows, rhs.cols, vec![0.0; self.rows * rhs.cols]);
+        for i in 0..self.rows {
+            for j in 0..rhs.cols {
+                let mut sum = 0.0;
+                for k in 0..self.cols {
+                    sum += self.get(i, k) * rhs.get(k, j);
+                }
+                out.set(i, j, sum);
+            }
+        }
+        Some(out)
     }
+    
+
     pub fn transpose(&self) -> Matrix {
         let mut out = Matrix::new(self.cols, self.rows, vec![0.0; self.rows * self.cols]);
         for i in 0..self.rows {
@@ -44,7 +59,38 @@ impl Matrix {
         out
     }
     pub fn det_obe(&self) -> Option<f64> {
-        todo!("Gunakan OBE dan perhitungkan pertukaran baris.")
+        if self.rows != self.cols {
+            return None;
+        }
+        let n = self.rows;
+        let mut m = self.data.clone();
+        let mut det = 1.0;
+        for col in 0..n {
+            // cari pivot terbesar pada kolom ini
+            let mut p = col;
+            for r in col + 1..n {
+                if m[r * n + col].abs() > m[p * n + col].abs() {
+                    p = r;
+                }
+            }
+            if m[p * n + col].abs() < EPS {
+                return Some(0.0);
+            }
+            if p != col {
+                for c in 0..n {
+                    m.swap(p * n + c, col * n + c);
+                }
+                det = -det; // tukar baris mengubah tanda determinan
+            }
+            det *= m[col * n + col];
+            for r in col + 1..n {
+                let f = m[r * n + col] / m[col * n + col];
+                for c in col..n {
+                    m[r * n + c] -= f * m[col * n + c];
+                }
+            }
+        }
+        Some(det)
     }
     pub fn inverse_gauss_jordan(&self) -> Option<Matrix> {
         if self.rows != self.cols {
@@ -102,10 +148,67 @@ impl Matrix {
         todo!("Tentukan rank dan dimensi kernel.")
     }
 }
-
-pub fn solve_spl_non_homogen(_a: &Matrix, _b: &[f64]) -> NonHomogenSolution {
-    todo!("Bedakan solusi unik, tak hingga, dan sistem tidak konsisten.")
+pub fn solve_spl_non_homogen(a: &Matrix, b: &[f64]) -> NonHomogenSolution {
+    let (rows, cols) = (a.rows, a.cols);
+    if b.len() != rows {
+        return NonHomogenSolution::Inconsistent;
+    }
+    let w = cols + 1;
+    // matriks augmented [A | b]
+    let mut m = vec![0.0; rows * w];
+    for i in 0..rows {
+        for j in 0..cols {
+            m[i * w + j] = a.get(i, j);
+        }
+        m[i * w + cols] = b[i];
+    }
+    let mut pivots = 0;
+    let mut r = 0;
+    for col in 0..cols {
+        if r == rows {
+            break;
+        }
+        let mut p = r;
+        for i in r + 1..rows {
+            if m[i * w + col].abs() > m[p * w + col].abs() {
+                p = i;
+            }
+        }
+        if m[p * w + col].abs() < EPS {
+            continue;
+        }
+        if p != r {
+            for c in 0..w {
+                m.swap(p * w + c, r * w + c);
+            }
+        }
+        let pivot = m[r * w + col];
+        for c in 0..w {
+            m[r * w + c] /= pivot;
+        }
+        for i in 0..rows {
+            if i != r {
+                let f = m[i * w + col];
+                for c in 0..w {
+                    m[i * w + c] -= f * m[r * w + c];
+                }
+            }
+        }
+        pivots += 1;
+        r += 1;
+    }
+    // baris nol di sisi A tetapi sisi kanan tidak nol: tidak konsisten
+    for i in r..rows {
+        if m[i * w + cols].abs() > EPS {
+            return NonHomogenSolution::Inconsistent;
+        }
+    }
+    if pivots < cols {
+        return NonHomogenSolution::Infinite;
+    }
+    NonHomogenSolution::Unique((0..cols).map(|j| m[j * w + cols]).collect())
 }
+
 pub fn solve_spl_homogen(_a: &Matrix) -> HomogenSolution {
     todo!("Jika ada variabel bebas, kembalikan satu vektor kernel bukan nol.")
 }
