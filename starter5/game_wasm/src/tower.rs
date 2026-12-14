@@ -14,11 +14,38 @@ pub type Vec3 = [f64; 3];
 /// Sampel yang bukan anggota diabaikan. Skalar `NaN` atau ±∞ membuat hasil `false`.
 /// Hasil `true` hanya berlaku untuk sampel yang diperiksa.
 pub fn is_subspace_under_samples(
-    _in_set: impl Fn(Vec3) -> bool,
-    _samples: &[Vec3],
-    _scalars: &[f64],
+    in_set: impl Fn(Vec3) -> bool,
+    samples: &[Vec3],
+    scalars: &[f64],
 ) -> bool {
-    todo!("Periksa vektor nol, kemudian penjumlahan dan perkalian skalar pada setiap sampel anggota.")
+    // skalar NaN atau tak hingga membuat hasil false
+    if scalars.iter().any(|k| !k.is_finite()) {
+        return false;
+    }
+    // 1. vektor nol harus anggota
+    if !in_set([0.0, 0.0, 0.0]) {
+        return false;
+    }
+    // hanya sampel anggota yang diperiksa
+    let members: Vec<Vec3> = samples.iter().copied().filter(|&s| in_set(s)).collect();
+    // 2. tertutup terhadap penjumlahan (semua pasangan, termasuk dengan dirinya sendiri)
+    for i in 0..members.len() {
+        for j in i..members.len() {
+            let (u, v) = (members[i], members[j]);
+            if !in_set([u[0] + v[0], u[1] + v[1], u[2] + v[2]]) {
+                return false;
+            }
+        }
+    }
+    // 3. tertutup terhadap perkalian skalar
+    for &u in &members {
+        for &k in scalars {
+            if !in_set([k * u[0], k * u[1], k * u[2]]) {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// PROGRAM 10 (Minggu 12): Ortogonalisasi dan normalisasi Gram-Schmidt di R^3.
@@ -120,8 +147,27 @@ pub fn eigenspace_basis_2x2(_a: Mat2, _lambda: f64) -> Option<[f64; 2]> {
 /// Di atas ambang norma tersebut, toleransi residu bersifat relatif terhadap
 /// skala vektor. Kembalikan `false` jika ada masukan yang tidak berhingga
 /// atau jika `tol < 0`.
-pub fn verify_eigenvector(_a: Mat2, _lambda: f64, _v: [f64; 2], _tol: f64) -> bool {
-    todo!("Periksa ||A v - lambda v|| relatif terhadap ||v||.")
+pub fn verify_eigenvector(a: Mat2, lambda: f64, v: [f64; 2], tol: f64) -> bool {
+    if a.iter().flatten().any(|x| !x.is_finite())
+        || !lambda.is_finite()
+        || !v.iter().all(|x| x.is_finite())
+        || !tol.is_finite()
+        || tol < 0.0
+    {
+        return false;
+    }
+    if v[0].hypot(v[1]) <= EPS {
+        return false; // vektor nol atau terlalu kecil
+    }
+    // skala v agar tidak overflow; kondisi ini invarian terhadap skala
+    let scale = v[0].abs().max(v[1].abs());
+    let u = [v[0] / scale, v[1] / scale];
+    let au = [
+        a[0][0] * u[0] + a[0][1] * u[1],
+        a[1][0] * u[0] + a[1][1] * u[1],
+    ];
+    let residual = (au[0] - lambda * u[0]).hypot(au[1] - lambda * u[1]);
+    residual <= tol * u[0].hypot(u[1])
 }
 
 #[cfg(test)]
