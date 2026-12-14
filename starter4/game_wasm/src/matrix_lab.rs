@@ -145,7 +145,36 @@ impl Matrix {
         Some(Matrix::new(n, n, data))
     }
     pub fn rank_and_nullity(&self) -> (usize, usize) {
-        todo!("Tentukan rank dan dimensi kernel.")
+        let (rows, cols) = (self.rows, self.cols);
+        let mut m = self.data.clone();
+        let mut rank = 0;
+        for col in 0..cols {
+            if rank == rows {
+                break;
+            }
+            let mut p = rank;
+            for r in rank + 1..rows {
+                if m[r * cols + col].abs() > m[p * cols + col].abs() {
+                    p = r;
+                }
+            }
+            if m[p * cols + col].abs() < EPS {
+                continue; // kolom tanpa pivot
+            }
+            if p != rank {
+                for c in 0..cols {
+                    m.swap(p * cols + c, rank * cols + c);
+                }
+            }
+            for r in rank + 1..rows {
+                let f = m[r * cols + col] / m[rank * cols + col];
+                for c in col..cols {
+                    m[r * cols + c] -= f * m[rank * cols + c];
+                }
+            }
+            rank += 1;
+        }
+        (rank, cols - rank)
     }
 }
 pub fn solve_spl_non_homogen(a: &Matrix, b: &[f64]) -> NonHomogenSolution {
@@ -209,8 +238,56 @@ pub fn solve_spl_non_homogen(a: &Matrix, b: &[f64]) -> NonHomogenSolution {
     NonHomogenSolution::Unique((0..cols).map(|j| m[j * w + cols]).collect())
 }
 
-pub fn solve_spl_homogen(_a: &Matrix) -> HomogenSolution {
-    todo!("Jika ada variabel bebas, kembalikan satu vektor kernel bukan nol.")
+pub fn solve_spl_homogen(a: &Matrix) -> HomogenSolution {
+    let (rows, cols) = (a.rows, a.cols);
+    let mut m = a.data.clone();
+    let mut pivot_cols: Vec<usize> = Vec::new();
+    let mut r = 0;
+    for col in 0..cols {
+        if r == rows {
+            break;
+        }
+        let mut p = r;
+        for i in r + 1..rows {
+            if m[i * cols + col].abs() > m[p * cols + col].abs() {
+                p = i;
+            }
+        }
+        if m[p * cols + col].abs() < EPS {
+            continue;
+        }
+        if p != r {
+            for c in 0..cols {
+                m.swap(p * cols + c, r * cols + c);
+            }
+        }
+        let pivot = m[r * cols + col];
+        for c in 0..cols {
+            m[r * cols + c] /= pivot;
+        }
+        for i in 0..rows {
+            if i != r {
+                let f = m[i * cols + col];
+                for c in 0..cols {
+                    m[i * cols + c] -= f * m[r * cols + c];
+                }
+            }
+        }
+        pivot_cols.push(col);
+        r += 1;
+    }
+    // variabel bebas pertama diberi nilai 1
+    match (0..cols).find(|c| !pivot_cols.contains(c)) {
+        None => HomogenSolution::TrivialOnly,
+        Some(free) => {
+            let mut v = vec![0.0; cols];
+            v[free] = 1.0;
+            for (k, &pc) in pivot_cols.iter().enumerate() {
+                v[pc] = -m[k * cols + free];
+            }
+            HomogenSolution::NonTrivial(v)
+        }
+    }
 }
 pub fn cross_product_3d(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [
