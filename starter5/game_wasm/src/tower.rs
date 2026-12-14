@@ -28,23 +28,72 @@ pub fn is_subspace_under_samples(
 /// Tanda tiap vektor basis bebas.
 /// Kembalikan `None` jika ada residual yang normanya <= EPS atau ada masukan
 /// yang tidak berhingga.
-pub fn gram_schmidt_3d(_v1: Vec3, _v2: Vec3, _v3: Vec3) -> Option<[Vec3; 3]> {
-    todo!("Kurangi proyeksi pada basis yang sudah ortonormal, lalu normalisasi tiap vektor.")
+pub fn gram_schmidt_3d(v1: Vec3, v2: Vec3, v3: Vec3) -> Option<[Vec3; 3]> {
+    fn dot(a: Vec3, b: Vec3) -> f64 {
+        a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    }
+    fn norm(a: Vec3) -> f64 {
+        dot(a, a).sqrt()
+    }
+    if v1.iter().chain(&v2).chain(&v3).any(|x| !x.is_finite()) {
+        return None;
+    }
+    // e1 sejajar v1
+    let n1 = norm(v1);
+    if n1 <= EPS {
+        return None;
+    }
+    let e1 = [v1[0] / n1, v1[1] / n1, v1[2] / n1];
+    // e2: kurangi proyeksi v2 pada e1, lalu normalisasi
+    let p = dot(v2, e1);
+    let w2 = [v2[0] - p * e1[0], v2[1] - p * e1[1], v2[2] - p * e1[2]];
+    let n2 = norm(w2);
+    if n2 <= EPS {
+        return None;
+    }
+    let e2 = [w2[0] / n2, w2[1] / n2, w2[2] / n2];
+    // e3: kurangi proyeksi v3 pada e1 dan e2, lalu normalisasi
+    let (p1, p2) = (dot(v3, e1), dot(v3, e2));
+    let w3 = [
+        v3[0] - p1 * e1[0] - p2 * e2[0],
+        v3[1] - p1 * e1[1] - p2 * e2[1],
+        v3[2] - p1 * e1[2] - p2 * e2[2],
+    ];
+    let n3 = norm(w3);
+    if n3 <= EPS {
+        return None;
+    }
+    let e3 = [w3[0] / n3, w3[1] / n3, w3[2] / n3];
+    Some([e1, e2, e3])
 }
 
 /// PROGRAM 11 (Minggu 13): Transformasi linear pada vektor, T(v) = A v.
 ///
 /// `col0` dan `col1` adalah kolom pertama dan kedua dari A.
-pub fn apply_linear_transform(_col0: [f64; 2], _col1: [f64; 2], _v: [f64; 2]) -> [f64; 2] {
-    todo!("Hitung col0 * v[0] + col1 * v[1].")
+pub fn apply_linear_transform(col0: [f64; 2], col1: [f64; 2], v: [f64; 2]) -> [f64; 2] {
+    [
+        col0[0] * v[0] + col1[0] * v[1],
+        col0[1] * v[0] + col1[1] * v[1],
+    ]
 }
 
 /// Transformasi linear pada ruang matriks 2 x 2, T(M) = A M B.
 ///
 /// `a`, `m`, `b` disimpan baris per baris: `a[0]` adalah baris pertama A.
 /// Perkalian dari kiri (A) dan dari kanan (B) keduanya diterapkan.
-pub fn apply_matrix_operator(_a: Mat2, _m: Mat2, _b: Mat2) -> Mat2 {
-    todo!("Hitung (A * M) * B.")
+pub fn apply_matrix_operator(a: Mat2, m: Mat2, b: Mat2) -> Mat2 {
+    fn mul(x: Mat2, y: Mat2) -> Mat2 {
+        let mut out = [[0.0; 2]; 2];
+        for i in 0..2 {
+            for j in 0..2 {
+                for k in 0..2 {
+                    out[i][j] += x[i][k] * y[k][j];
+                }
+            }
+        }
+        out
+    }
+    mul(mul(a, m), b)
 }
 
 /// MINGGU 14: Nilai eigen matriks 2 x 2 dari persamaan karakteristik.
